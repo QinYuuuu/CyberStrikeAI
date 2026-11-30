@@ -54,6 +54,52 @@ https://127.0.0.1:8080/
 
 如果需要长期运行、开机自启、日志托管或进程崩溃自动恢复，建议改用 systemd 托管二进制。
 
+## Docker Compose
+
+仓库提供 `Dockerfile` 和 `docker-compose.yml`，将服务与工具环境部署为 Linux 容器。需要 Docker Engine 和 Compose v2；Windows 上使用支持 Linux 容器的 Docker 环境。
+
+在仓库根目录操作。首次使用且没有 `config.yaml` 时，复制配置模板（已有配置请保留）：
+
+```bash
+cp config.example.yaml config.yaml
+```
+
+Windows PowerShell 对应命令为 `Copy-Item config.example.yaml config.yaml`。配置模型通道的 API 地址、密钥和模型，保留 `server.host: 0.0.0.0`、`server.port: 8080`，然后启动：
+
+```bash
+docker compose up -d --build
+docker compose logs -f cyberstrikeai
+```
+
+Docker 构建默认使用国内 Go 依赖源 `https://goproxy.cn,direct`，直接执行上述命令即可。需要其他源时，可通过 `docker compose build --build-arg GOPROXY=<源地址>` 覆盖。
+
+Compose 会自动将终端环境或根目录 `.env` 中的 `HTTP_PROXY`、`HTTPS_PROXY`、`NO_PROXY`（也支持小写名称）传给构建步骤，无需重复填写 `--build-arg`。设置后直接执行 `docker compose up -d --build` 即可。代理地址必须能从构建容器访问；默认桥接网络下，`127.0.0.1` 指向容器自身。这些变量用于镜像构建，不会配置运行中服务的代理。
+
+默认访问 `https://127.0.0.1:8080/`。首次使用会生成自签证书，并在日志的 `ADMIN SETUP REQUIRED` 下展示一次管理员密码。`docker compose ps` 可查看健康检查状态。健康检查同时支持 HTTPS 和 HTTP；若改为 HTTP，需关闭 `tls_enabled` 和 `tls_auto_self_sign`，并清空自定义证书路径。
+
+端口默认只绑定宿主机 `127.0.0.1`。如需修改宿主端口或允许局域网访问，在仓库根目录 `.env` 中设置：
+
+```dotenv
+CYBERSTRIKE_BIND_IP=0.0.0.0
+CYBERSTRIKE_PORT=8088
+```
+
+容器内端口默认仍为 `8080`。若修改了 `config.yaml` 中的 `server.port`，还需在 `.env` 中将 `CYBERSTRIKE_CONTAINER_PORT` 设置为相同值；端口映射和健康检查会同步使用该值。例如服务端口和访问端口都用 `9090` 时，设置 `CYBERSTRIKE_PORT=9090` 和 `CYBERSTRIKE_CONTAINER_PORT=9090`。MCP 的 `8081` 和其他监听端口没有默认发布；需要时在 Compose 的 `ports` 中增加对应 TCP/UDP 映射，并将相应服务监听地址设为 `0.0.0.0`。
+
+**持久化：** Compose 挂载当前仓库的 `config.yaml`、`data/`、`tmp/`、`log/`、`chat_uploads/`、`tools/`、`roles/`、`skills/`、`agents/` 和 `knowledge_base/`。Web 界面保存的配置、数据库、证书、自定义内容与工作区会保留。不要同时使用本机 `run.sh` 和容器读写同一套数据库。Linux 下容器默认以 root 运行，新文件可能归 root 所有。
+
+镜像包含 Go、Node.js/Pi、Python 虚拟环境、`requirements.txt` 依赖，以及 nmap、curl、git、ripgrep、DNS 查询等基础命令。`tools/` 的外部工具并未全部安装；额外工具应添加到 Dockerfile 或派生镜像中。工具执行发生在容器内，宿主机安装的工具不会自动可用。默认不挂载 Docker socket，不开启 privileged；需要特殊网络能力的工具应单独验证和配置。
+
+停止与更新：
+
+```bash
+docker compose down
+# 更新仓库源码后重新构建并启动
+docker compose up -d --build
+```
+
+`down` 保留上述宿主目录。容器部署通过重建镜像升级，不使用 Web 界面的源码一键更新。备份时先停止服务，再备份配置和持久化目录。`.dockerignore` 排除本地配置、密钥、数据库和运行数据。
+
 ## 源码运行
 
 适合开发调试：

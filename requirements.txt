@@ -15,3 +15,6 @@ impacket>=0.11.0
 
 # MCP (Model Context Protocol) SDK
 mcp>=1.0.0
+
+# Word document processing
+python-docx

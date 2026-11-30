@@ -191,6 +191,8 @@ See [tools/README_EN.md](tools/README_EN.md) for tool definitions, customization
 
 ### Quick Start (One-Command Deployment)
 
+For Docker Compose deployment, copy `config.example.yaml` to `config.yaml` only if it does not already exist, configure your model channel, and run `docker compose up -d --build`. Open `https://127.0.0.1:8080/`; use `docker compose logs -f cyberstrikeai` for the initial admin password. See [Docker Compose deployment](docs/en-US/deployment.md#docker-compose) for persistence, Windows instructions, and upgrades.
+
 **Prerequisites:**
 - Go 1.25+ ([Install](https://go.dev/dl/); required by `go.mod`)
 - Python 3.10+ ([Install](https://www.python.org/downloads/))
