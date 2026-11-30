@@ -23,5 +23,5 @@ Vite 开发地址为 `http://localhost:5199/static/app/`。需要联调时，可
 `CSAI_API_ORIGIN=http://127.0.0.1:8080`。浏览器回归使用匿名数据和模拟接口，覆盖登录、导航、
 权限、图谱、表单、设置及移动端布局。
 
-构建产物写入 `web/static/app/`，随源码提交。服务端用现有静态资源路径提供 JS 和 CSS，
-根路径返回构建后的 HTML。
+构建产物写入 `web/static/app/`，该目录由 Git 忽略。CI、Docker 镜像和 GitHub Release 发行包各自执行前端构建。
+服务端通过静态资源路径提供 JS 和 CSS，根路径返回构建后的 HTML。

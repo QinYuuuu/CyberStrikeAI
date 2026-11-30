@@ -102,7 +102,7 @@ docker compose up -d --build
 
 ## 源码运行
 
-适合开发调试：
+适合开发调试。源码安装需要 Node.js 22 和 npm。`run.sh` 会在前端产物缺失或源码更新时构建前端。
 
 ```bash
 go run ./cmd/server --config config.yaml

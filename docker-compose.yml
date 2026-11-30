@@ -1,6 +1,7 @@
 services:
   cyberstrikeai:
     image: cyberstrikeai:local
+    build: .
     command: ["-config", "/app/config.yaml", "--http"]
     init: true
     restart: unless-stopped

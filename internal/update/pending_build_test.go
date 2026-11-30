@@ -141,6 +141,63 @@ func TestRetryAfterFailedBuildCompilesTheBinary(t *testing.T) {
 	}
 }
 
+func TestFrontendBuildRetriesAndRollbackUsesSavedAssets(t *testing.T) {
+	requireGit(t)
+	tr := newTree(t)
+	scriptFakeGo(t)
+	dir := t.TempDir()
+	marker := filepath.Join(dir, "fail-frontend")
+	npm := `#!/bin/sh
+set -eu
+[ "$1" != ci ] || exit 0
+for out do :; done
+mkdir -p "$out"
+cat version > "$out/index.html"
+[ ! -f "$FAIL_FRONTEND" ]
+`
+	if err := os.WriteFile(filepath.Join(dir, "npm"), []byte(npm), 0755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	t.Setenv("FAIL_FRONTEND", marker)
+	tr.upstreamCommit(t, "frontend setup", map[string]string{
+		".gitignore":                 "/web/static/app/\n",
+		"web/static/i18n/en-US.json": "{}\n",
+		"web/frontend/package.json":  "{}\n",
+		"web/frontend/version":       "previous frontend\n",
+	})
+	mustGit(t, tr.install, "pull", "--ff-only")
+	index := filepath.Join(tr.install, "web", "static", "app", "index.html")
+	writeFile(t, index, "previous frontend\n")
+	writeFile(t, filepath.Join(tr.install, Binary), "previous binary\n")
+	tr.upstreamCommit(t, "update frontend", map[string]string{"web/frontend/version": "updated frontend\n"})
+
+	writeFile(t, marker, "fail")
+	ctx := context.Background()
+	if _, err := Apply(ctx, buildOpts(tr), nil); err == nil || !strings.Contains(err.Error(), "前端构建失败") {
+		t.Fatalf("expected frontend build failure, got %v", err)
+	}
+	if got := readFile(t, index); got != "previous frontend\n" {
+		t.Fatalf("failed build changed the live frontend to %q", got)
+	}
+	if err := os.Remove(marker); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Apply(ctx, buildOpts(tr), nil); err != nil {
+		t.Fatal(err)
+	}
+	if got := readFile(t, index); got != "updated frontend\n" {
+		t.Fatalf("updated frontend = %q", got)
+	}
+	writeFile(t, marker, "offline")
+	if _, err := Rollback(ctx, buildOpts(tr)); err != nil {
+		t.Fatal(err)
+	}
+	if got := readFile(t, index); got != "previous frontend\n" {
+		t.Fatalf("restored frontend = %q", got)
+	}
+}
+
 // TestRetryFinishesTheBuildWhenTheStateWriteFailed: the merge landed, but the update
 // aborted before the state file could be written (a full disk, a directory sitting where
 // the file goes). The tree still owes a binary, and the retry must know that - the marker

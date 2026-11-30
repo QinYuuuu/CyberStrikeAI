@@ -4,7 +4,7 @@ import test from 'node:test';
 
 const web = new URL('../../', import.meta.url);
 
-test('the Semi entry point references the committed frontend bundles', () => {
+test('the built Semi entry point references its frontend bundles', () => {
     const preview = readFileSync(new URL('static/app/index.html', web), 'utf8');
     assert.match(preview, /<div id="root">/);
     const assets = [...preview.matchAll(/(?:src|href)="\/static\/(app\/assets\/[^"]+)"/g)];

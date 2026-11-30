@@ -5,6 +5,7 @@ import (
 	"cyberstrike-ai/internal/app"
 	"cyberstrike-ai/internal/config"
 	"cyberstrike-ai/internal/database"
+	"cyberstrike-ai/internal/frontendbuild"
 	"cyberstrike-ai/internal/logger"
 	"cyberstrike-ai/internal/processguard"
 	"cyberstrike-ai/internal/security"
@@ -96,6 +97,14 @@ func main() {
 			os.Exit(1)
 		}
 		return
+	}
+
+	buildCtx, cancelBuild := context.WithTimeout(context.Background(), 5*time.Minute)
+	err = frontendbuild.Ensure(buildCtx, ".")
+	cancelBuild()
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "Failed to prepare the frontend: %v\n", err)
+		os.Exit(1)
 	}
 
 	if *httpBootstrap {

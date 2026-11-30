@@ -40,11 +40,16 @@ go build -o cyberstrike-ai ./cmd/server
 ## 构建
 
 ```bash
+npm ci --prefix web/frontend
+npm run --prefix web/frontend build
+node --test web/frontend/tests/*.test.mjs
 bash scripts/build-pi-runtime.sh
 go build -o cyberstrike-ai ./cmd/server
 ```
 
-发布包应包含：
+发布 GitHub Release 后，工作流会从标签构建前端，将生成的 `web/static/app/` 随 `cyberstrikeai-source.tar.gz` 上传。需要预构建前端时可直接使用这个附件。
+
+打包平台二进制时应包含：
 
 - `cyberstrike-ai`
 - `web/static/`

@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"cyberstrike-ai/internal/agentruntime"
+	"cyberstrike-ai/internal/frontendbuild"
 	"debug/buildinfo"
 	"encoding/hex"
 	"fmt"
@@ -63,6 +64,59 @@ func build(ctx context.Context, root, outPath string) error {
 		return fmt.Errorf("go build reported success but produced no binary at %s", outPath)
 	}
 	return nil
+}
+
+func buildsFrontend(ctx context.Context, root string) (bool, error) {
+	if !fileExists(filepath.Join(root, "web", "frontend", "package.json")) {
+		return false, nil
+	}
+	// An older revision restores its own frontend bundles through Git.
+	tracked, err := gitCmd(ctx, root, "ls-files", "--", "web/static/app/index.html")
+	return tracked == "", err
+}
+
+func frontendSnapshot(root, previous, target string) string {
+	if !validDigest(previous, 40, 64) || !validDigest(target, 40, 64) {
+		return ""
+	}
+	return filepath.Join(root, ".update-backup", "frontend-"+previous+"-"+target)
+}
+
+func rebuildFrontend(ctx context.Context, root, previous, target string) error {
+	needed, err := buildsFrontend(ctx, root)
+	if err != nil || !needed {
+		return err
+	}
+	backup := frontendSnapshot(root, previous, target)
+	if backup != "" && !fileExists(backup) {
+		app := filepath.Join(root, "web", "static", "app")
+		stage, err := newBackupDir(root, "frontend")
+		if err != nil {
+			return err
+		}
+		defer os.RemoveAll(stage)
+		if fileExists(filepath.Join(app, "index.html")) {
+			if err := os.CopyFS(stage, os.DirFS(app)); err != nil {
+				return err
+			}
+		}
+		if err := os.Rename(stage, backup); err != nil {
+			return err
+		}
+	}
+	return frontendbuild.Build(ctx, root)
+}
+
+func restoreFrontend(ctx context.Context, root string, state State) error {
+	needed, err := buildsFrontend(ctx, root)
+	if err != nil || !needed {
+		return err
+	}
+	backup := frontendSnapshot(root, state.PreviousCommit, state.UpdatedCommit)
+	if backup != "" && fileExists(filepath.Join(backup, "index.html")) {
+		return frontendbuild.Restore(root, backup)
+	}
+	return frontendbuild.Build(ctx, root)
 }
 
 // installBinary puts src in place of dst and keeps the previous dst as dst+".prev", which

@@ -88,6 +88,9 @@ func finishRollback(ctx context.Context, opts Options, pending rollbackPendingSt
 			return nil, &Error{Reason: "binary_changed", Message: "回滚中断后现有二进制发生变化，已保留现场"}
 		}
 	}
+	if err := restoreFrontend(ctx, root, pending.State); err != nil {
+		return nil, &Error{Reason: "build_failed", Message: "回滚版本的前端恢复失败，已保留回滚恢复记录：\n" + err.Error()}
+	}
 	content := buildPendingState{BackupDir: pending.BackupDir, KeptContent: pending.Kept, DeletedContent: pending.Deleted}
 	if err := restoreInterruptedProtected(ctx, root, content, true); err != nil {
 		return nil, err

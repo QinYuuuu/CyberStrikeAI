@@ -1,5 +1,13 @@
 FROM golang:1.25-bookworm AS go-toolchain
 
+FROM node:22-bookworm-slim AS frontend
+WORKDIR /app/web/frontend
+COPY web/frontend/package.json web/frontend/package-lock.json ./
+RUN npm ci
+COPY web/frontend/index.html web/frontend/vite.config.mjs ./
+COPY web/frontend/src ./src
+RUN npm run build
+
 FROM node:22-bookworm-slim AS base
 RUN apt-get update && apt-get install -y --no-install-recommends \
     bash ca-certificates curl dnsutils git netcat-openbsd nmap \
@@ -34,6 +42,7 @@ COPY --from=build /out/cyberstrike-ai /app/cyberstrike-ai
 COPY --from=build /app/runtime/pi /app/runtime/pi
 COPY config.example.yaml ./
 COPY web/static ./web/static
+COPY --from=frontend /app/web/static/app ./web/static/app
 COPY tools ./tools
 COPY roles ./roles
 COPY skills ./skills

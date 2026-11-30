@@ -647,6 +647,9 @@ func buildAndSwap(ctx context.Context, root string, opts Options, res *Result, s
 			return &Error{Reason: "binary_changed", Message: "编译期间现有二进制发生变化，拒绝覆盖；请确认没有另一场更新在运行"}
 		}
 	}
+	if err := rebuildFrontend(ctx, root, pending.PreviousCommit, commit); err != nil {
+		return &Error{Reason: "build_failed", Message: "前端构建失败，二进制保持原版本：\n" + err.Error()}
+	}
 	pending.Commit = commit
 	pending.BinarySHA256 = newHash
 	if err := writeBuildPending(root, pending); err != nil {

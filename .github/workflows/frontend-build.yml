@@ -2,9 +2,9 @@ name: Semi frontend
 
 on:
   push:
-    paths: ['web/frontend/**', 'web/static/app/**', 'web/static/i18n/**', 'internal/app/app.go', '.github/workflows/frontend-build.yml']
+    paths: ['web/frontend/**', 'web/static/**', 'internal/app/app.go', 'Dockerfile', '.dockerignore', '.github/workflows/frontend-build.yml']
   pull_request:
-    paths: ['web/frontend/**', 'web/static/app/**', 'web/static/i18n/**', 'internal/app/app.go', '.github/workflows/frontend-build.yml']
+    paths: ['web/frontend/**', 'web/static/**', 'internal/app/app.go', 'Dockerfile', '.dockerignore', '.github/workflows/frontend-build.yml']
 
 permissions:
   contents: read
@@ -22,13 +22,13 @@ jobs:
           cache-dependency-path: web/frontend/package-lock.json
       - run: npm ci --prefix web/frontend
       - run: npm run --prefix web/frontend build
-      - name: Check committed build
+      - name: Check that generated assets are ignored
         run: |
-          changes=$(git status --porcelain -- web/static/app)
-          if [ -n "$changes" ]; then
-            printf '%s\n' "$changes"
+          if [ -n "$(git ls-files -- web/static/app)" ]; then
+            git ls-files -- web/static/app
             exit 1
           fi
+          git check-ignore web/static/app/index.html
       - name: Frontend unit tests and built assets
         run: node --test web/frontend/tests/*.test.mjs
       - name: Install Chromium for isolated UI tests

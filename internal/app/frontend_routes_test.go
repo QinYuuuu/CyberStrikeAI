@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -11,7 +12,27 @@ import (
 )
 
 func TestFrontendRoutes(t *testing.T) {
-	t.Chdir("../..")
+	root := t.TempDir()
+	for _, path := range []string{"favicon.ico", "logo.png", "site.webmanifest", "i18n/en-US.json"} {
+		data, err := os.ReadFile(filepath.Join("../..", "web", "static", path))
+		if err != nil {
+			t.Fatal(err)
+		}
+		target := filepath.Join(root, "web", "static", path)
+		if err := os.MkdirAll(filepath.Dir(target), 0755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(target, data, 0644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Chdir(root)
+	if err := os.MkdirAll("web/static/app", 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile("web/static/app/index.html", []byte(`<div id="root"></div>`), 0644); err != nil {
+		t.Fatal(err)
+	}
 	router := gin.New()
 	registerFrontendRoutes(router)
 
