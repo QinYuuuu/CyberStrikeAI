@@ -701,6 +701,7 @@ export default function ProbePanel({ config, canWrite, reloadConfig }) {
                                 ? t('settingsProbe.auditTypeSafeHint', null, '点击「保存审计模型」后生效。地址和模型留空使用 Jev 默认值；密钥必须独立配置，不继承主模型。')
                                 : t('settingsProbe.auditChatHint', null, '点击「保存审计模型」后生效。地址、提供商和模型留空继承主模型；密钥显示 ******** 时沿用已保存的审计密钥，留空则继承主模型。')}
                         </Hint>
+                        {/* Record audit selections before Semi finishes closing the dropdown. */}
                         <div className="settings-probe-inline">
                             <div className="settings-field">
                                 <Text id={auditBackendLabelId} type="tertiary" size="small">
@@ -708,7 +709,7 @@ export default function ProbePanel({ config, canWrite, reloadConfig }) {
                                 </Text>
                                 <Select
                                     value={auditForm.audit_backend}
-                                    onChange={value => updateAudit('audit_backend', value)}
+                                    onSelect={value => updateAudit('audit_backend', value)}
                                     optionList={auditBackendOptions}
                                     aria-labelledby={auditBackendLabelId}
                                     disabled={auditLocked}
@@ -722,7 +723,7 @@ export default function ProbePanel({ config, canWrite, reloadConfig }) {
                                     </Text>
                                     <Select
                                         value={auditForm.provider}
-                                        onChange={value => updateAudit('provider', value)}
+                                        onSelect={value => updateAudit('provider', value)}
                                         optionList={auditProviderOptions}
                                         aria-labelledby={auditProviderLabelId}
                                         disabled={auditLocked}

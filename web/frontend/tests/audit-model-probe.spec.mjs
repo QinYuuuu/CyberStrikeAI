@@ -68,19 +68,31 @@ test.describe('audit model configuration and connection test', () => {
         const main = await ready(page);
         const card = await openAuditCard(main);
         const save = card.getByRole('button', { name: '保存审计模型', exact: true });
+        const provider = card.getByRole('combobox', { name: 'API 提供商', exact: true });
+        const providerOptions = page.getByRole('listbox');
+        const openAI = providerOptions.getByRole('option').filter({ hasText: '兼容 OpenAI 的接口' });
         await expect(save).toBeDisabled();
 
         // Fill fields and verify reset restores baseline.
         await card.getByLabel('API 地址', { exact: true }).fill('https://api.deepseek.com/v1');
         await card.getByLabel('API 密钥', { exact: true }).fill('sk-audit');
         await card.getByLabel('模型', { exact: true }).fill('deepseek-flash');
-        const provider = card.getByRole('combobox', { name: 'API 提供商', exact: true });
-        await provider.click();
-        await page.getByRole('option').filter({ hasText: '兼容 OpenAI 的接口' }).click();
         await expect(save).toBeEnabled();
 
-        await card.getByRole('button', { name: '撤销修改', exact: true }).click();
+        const reset = await card.getByRole('button', { name: '撤销修改', exact: true }).elementHandle();
+        try {
+            await provider.click();
+            await openAI.evaluate((option, resetButton) => {
+                // Reset while the select is still closing.
+                option.click();
+                resetButton.click();
+            }, reset);
+            await expect(providerOptions).toBeHidden();
+        } finally {
+            await reset.dispose();
+        }
         await expect(save).toBeDisabled();
+        await expect(provider).toHaveText('继承主模型');
         await expect(card.getByLabel('模型', { exact: true })).toHaveValue('');
 
         // Re-apply changes, hit save failure, then succeed with apply retry.
@@ -88,7 +100,8 @@ test.describe('audit model configuration and connection test', () => {
         await card.getByLabel('API 密钥', { exact: true }).fill('sk-audit');
         await card.getByLabel('模型', { exact: true }).fill('deepseek-flash');
         await provider.click();
-        await page.getByRole('option').filter({ hasText: '兼容 OpenAI 的接口' }).click();
+        await openAI.click();
+        await expect(provider).toHaveText('兼容 OpenAI 的接口');
 
         await save.click();
         await expect(card.getByText('示例审计模型保存失败', { exact: true })).toBeVisible();
