@@ -599,6 +599,7 @@ sync_code() {
   rsync_excludes+=( "--exclude=config.yaml" "--exclude=config.yml" "--exclude=config.local.yaml" "--exclude=.env" )
   rsync_excludes+=( "--exclude=data/" )
   rsync_excludes+=( "--exclude=tmp/" "--exclude=chat_uploads/" "--exclude=log/" "--exclude=logs/" "--exclude=bundles/" "--exclude=.venv/" )
+  rsync_excludes+=( "--exclude=/web/frontend/node_modules/" )
 
   if [[ "$PRESERVE_VENV" -eq 1 ]]; then
     rsync_excludes+=( "--exclude=venv/" )
@@ -682,9 +683,13 @@ update_tarball_install() {
   trap 'rm -rf "${UPGRADE_TMP_DIR:-}" >/dev/null 2>&1 || true' EXIT
 
   local tarball="${UPGRADE_TMP_DIR}/source.tar.gz"
-  local url="https://github.com/${GITHUB_REPO}/archive/refs/tags/${TAG}.tar.gz"
-  info "Downloading source package: ${url}"
-  http_get "$url" >"$tarball"
+  local release_url="https://github.com/${GITHUB_REPO}/releases/download/${TAG}/cyberstrikeai-source.tar.gz"
+  info "Downloading release package: ${release_url}"
+  if ! http_get "$release_url" >"$tarball" || ! tar -tzf "$tarball" >/dev/null 2>&1; then
+    local source_url="https://github.com/${GITHUB_REPO}/archive/refs/tags/${TAG}.tar.gz"
+    info "Downloading GitHub source archive: ${source_url}"
+    http_get "$source_url" >"$tarball"
+  fi
 
   info "Extracting source package..."
   tar -xzf "$tarball" -C "$UPGRADE_TMP_DIR"
@@ -695,6 +700,12 @@ update_tarball_install() {
   if [[ -z "$extracted_dir" || ! -f "${extracted_dir}/run.sh" ]]; then
     err "run.sh not found in the extracted directory. Please check network/download contents."
     exit 1
+  fi
+
+  if [[ ! -s "${extracted_dir}/web/static/app/index.html" && -f "${extracted_dir}/web/frontend/package.json" ]]; then
+    info "Building the frontend from the source archive..."
+    npm ci --prefix "${extracted_dir}/web/frontend" --include=dev
+    npm run --prefix "${extracted_dir}/web/frontend" build
   fi
 
   sync_code "$UPGRADE_TMP_DIR" "$extracted_dir"

@@ -1,0 +1,37 @@
+name: Release package
+
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: write
+
+jobs:
+  source-package:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: web/frontend/package-lock.json
+      - run: npm ci --prefix web/frontend
+      - run: npm run --prefix web/frontend build
+      - run: node --test web/frontend/tests/*.test.mjs
+      - name: Package source with the built frontend
+        shell: bash
+        run: |
+          mkdir -p dist/cyberstrikeai
+          git archive HEAD | tar -x -C dist/cyberstrikeai
+          mkdir -p dist/cyberstrikeai/web/static/app
+          cp -a web/static/app/. dist/cyberstrikeai/web/static/app/
+          tar -czf dist/cyberstrikeai-source.tar.gz -C dist cyberstrikeai
+      - name: Attach package to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload --repo "$GITHUB_REPOSITORY" "$GITHUB_REF_NAME" dist/cyberstrikeai-source.tar.gz

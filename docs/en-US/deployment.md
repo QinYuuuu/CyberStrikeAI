@@ -35,7 +35,7 @@ Local quick start:
 chmod +x run.sh && ./run.sh
 ```
 
-`run.sh` is the most common startup path for local use, development, small temporary internal deployments, and quick post-upgrade verification.
+`run.sh` builds the frontend from source with Node.js 22 and npm when the generated files are missing or out of date. It is the most common startup path for local use, development, small temporary internal deployments, and quick post-upgrade verification.
 
 For long-running service, boot-time startup, managed logs, and crash recovery, prefer a binary managed by systemd.
 

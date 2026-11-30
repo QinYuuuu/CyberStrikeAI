@@ -53,9 +53,14 @@ SQLite migrations must be:
 ```bash
 go test ./internal/...
 go test ./cmd/...
+npm ci --prefix web/frontend
+npm run --prefix web/frontend build
+node --test web/frontend/tests/*.test.mjs
 bash scripts/build-pi-runtime.sh
 go build -o cyberstrike-ai ./cmd/server
 ```
+
+Publishing a GitHub Release builds the frontend from the tag and attaches `cyberstrikeai-source.tar.gz` with the generated `web/static/app/`. Use that asset for installations with prebuilt frontend files. When packaging a platform binary, include the full `web/static/` directory after the build.
 
 Manual smoke:
 

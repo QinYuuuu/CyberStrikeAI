@@ -402,6 +402,19 @@ need_rebuild() {
     return 1  # no rebuild needed
 }
 
+prepare_frontend() {
+    local output="web/static/app/index.html"
+    if [ ! -f web/frontend/package.json ]; then
+        return
+    fi
+    if [ -s "$output" ] && [ -z "$(find web/frontend/src web/frontend/index.html web/frontend/vite.config.mjs web/frontend/package.json web/frontend/package-lock.json -newer "$output" -print -quit)" ]; then
+        return
+    fi
+    info "Building the frontend..."
+    npm ci --prefix web/frontend --include=dev
+    npm run --prefix web/frontend build
+}
+
 # Main flow
 # Default: HTTPS (--https passed to binary); --http forces plain HTTP even if config.yaml enables TLS.
 main() {
@@ -453,6 +466,7 @@ main() {
         exit 1
     fi
     check_go
+    prepare_frontend
     info "Preparing Pi agent runtime..."
     bash "$ROOT_DIR/scripts/build-pi-runtime.sh"
     echo ""

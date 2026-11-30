@@ -39,6 +39,8 @@ target/
 .gradle/
 coverage.out
 coverage.html
+/web/static/app/
+/web/static/.app-build-*/
 
 # One-click update artifacts (internal/update): machine-local, written at the install root
 .update-lock

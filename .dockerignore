@@ -38,7 +38,10 @@ runtime/pi/.builds
 runtime/pi/dist
 skills/.pi
 skills/.eino
-web/frontend
+web/frontend/playwright-report
+web/frontend/test-results
+web/static/app
+web/static/.app-build-*
 bin
 build
 dist
