@@ -27,7 +27,12 @@ const { Text } = Typography;
 const PAGE_SIZE = 20;
 const DEFAULT_WORKSPACE = '__none__';
 const MODE_STORAGE_KEY = 'csai-chat-agent-mode';
+const MODE_DRAFTS_STORAGE_KEY = 'csai-chat-agent-mode-drafts';
 const ROLE_STORAGE_KEY = 'csai-chat-role';
+
+function chatModeValue(value, fallback = 'single') {
+    return AGENT_MODES.includes(value) ? value : fallback;
+}
 
 function chatRoleValue(value) {
     const name = typeof value === 'string' ? value.trim() : '';
@@ -82,8 +87,8 @@ export default function Page() {
     const [newProjectId, setNewProjectId] = useState('');
     const [projectSaving, setProjectSaving] = useState(false);
     const [projectFormOpen, setProjectFormOpen] = useState(false);
-    const [storedMode, setStoredMode] = useLocalStorage(MODE_STORAGE_KEY, 'single');
-    const mode = AGENT_MODES.includes(storedMode) ? storedMode : 'single';
+    const [newConversationMode, setNewConversationMode] = useLocalStorage(MODE_STORAGE_KEY, 'single');
+    const [modeDrafts, setModeDrafts] = useLocalStorage(MODE_DRAFTS_STORAGE_KEY, {});
     const [storedRole, setStoredRole] = useLocalStorage(ROLE_STORAGE_KEY, '');
     const [roleDrafts, setRoleDrafts] = useState(() => new Map());
     const pendingRoleRef = useRef('');
@@ -182,6 +187,15 @@ export default function Page() {
         setPage(1);
     }, []);
 
+    const setModeDraft = useCallback((id, mode) => {
+        setModeDrafts(previous => ({ ...previous, [id]: mode }));
+    }, [setModeDrafts]);
+
+    const initializeConversationMode = useCallback(id => {
+        const mode = chatModeValue(newConversationMode);
+        if (mode !== 'single') setModeDraft(id, mode);
+    }, [newConversationMode, setModeDraft]);
+
     const loadDetail = useCallback(async (id, { silent = false } = {}) => {
         const seq = ++detailSeq.current;
         if (!id) {
@@ -192,6 +206,15 @@ export default function Page() {
         try {
             const payload = await api.get(`/conversations/${encodeURIComponent(id)}`, { include_process_details: 1 });
             if (seq !== detailSeq.current || conversationRef.current !== id) return null;
+            if (payload?.id === id) {
+                const savedMode = chatModeValue(payload.agentMode);
+                setModeDrafts(previous => {
+                    if (previous?.[id] !== savedMode) return previous;
+                    const next = { ...previous };
+                    delete next[id];
+                    return next;
+                });
+            }
             setDetail({
                 conversation: payload || null,
                 messages: Array.isArray(payload?.messages) ? payload.messages : [],
@@ -205,7 +228,7 @@ export default function Page() {
             }
             return null;
         }
-    }, []);
+    }, [setModeDrafts]);
 
     const refreshHitl = useCallback(async () => {
         const id = conversationRef.current;
@@ -241,10 +264,11 @@ export default function Page() {
         }
     }, []);
 
-    const bindConversation = useCallback(id => {
+    const bindConversation = useCallback((id, mode) => {
         setDraftHitl(null);
         boundByRun.current = id;
         conversationRef.current = id;
+        setModeDraft(id, mode);
         setRoleDrafts(previous => {
             if (previous.has(id)) return previous;
             const next = new Map(previous);
@@ -253,7 +277,7 @@ export default function Page() {
         });
         setSearchParams({ conversation: id }, { replace: true });
         reloadConversations.current?.({ silent: true });
-    }, [setSearchParams]);
+    }, [setModeDraft, setSearchParams]);
 
     const settleRun = useCallback(() => {
         reloadConversations.current?.({ silent: true });
@@ -363,6 +387,7 @@ export default function Page() {
         reloadList,
         requestDetailReload: loadDetail,
         navigate: setSearchParams,
+        onCreated: initializeConversationMode,
         onSelectionCleared: clearSelection
     });
 
@@ -456,6 +481,15 @@ export default function Page() {
 
     const hasRoleDraft = roleDrafts.has(conversationId);
     const savedConversation = detail.conversation?.id === conversationId ? detail.conversation : null;
+    const savedMode = savedConversation ? chatModeValue(savedConversation.agentMode) : null;
+    const mode = conversationId
+        ? chatModeValue(modeDrafts?.[conversationId], savedMode)
+        : chatModeValue(newConversationMode);
+    const changeMode = value => {
+        const next = chatModeValue(value);
+        if (conversationId) setModeDraft(conversationId, next);
+        else setNewConversationMode(next);
+    };
     const roleResolved = !conversationId || hasRoleDraft || Boolean(savedConversation);
     const role = hasRoleDraft
         ? chatRoleValue(roleDrafts.get(conversationId))
@@ -473,7 +507,7 @@ export default function Page() {
     }, [conversationId, setStoredRole]);
 
     const submit = useCallback(() => {
-        if (!canWrite || !canExecute || sending || backgroundRunning || checkingRun || projectSaving || model.waitingForChannel || !roleResolved) return;
+        if (!canWrite || !canExecute || sending || backgroundRunning || checkingRun || projectSaving || model.waitingForChannel || !roleResolved || !mode) return;
         const text = draft.trim();
         if (!text && !attachments.length) {
             toastWarning(t('chat.emptyMessage', null, '请输入内容或添加附件'));
@@ -708,11 +742,11 @@ export default function Page() {
                         onStop={stop}
                         canStop={canStop}
                         sending={sending || backgroundRunning}
-                        checkingRun={checkingRun || projectSaving || model.waitingForChannel}
+                        checkingRun={checkingRun || projectSaving || model.waitingForChannel || !mode}
                         canWrite={canWrite}
                         canExecute={canExecute}
                         mode={mode}
-                        onModeChange={value => setStoredMode(AGENT_MODES.includes(value) ? value : 'single')}
+                        onModeChange={changeMode}
                         projectId={conversationId ? conversation?.projectId || '' : newProjectId}
                         onProjectChange={changeProject}
                         onCreateProject={canCreateProject && canWrite && !projectsResource.loading

@@ -11,6 +11,7 @@ export function useConversationActions({
     reloadList,
     requestDetailReload,
     navigate,
+    onCreated,
     onSelectionCleared
 }) {
     const createConversation = useCallback(async () => {
@@ -22,12 +23,15 @@ export function useConversationActions({
             });
             const id = payload?.id;
             reloadList();
-            if (id) navigate({ conversation: id });
+            if (id) {
+                onCreated(id);
+                navigate({ conversation: id });
+            }
             toastSuccess(t('chat.created', null, '已创建对话'));
         } catch (error) {
             toastError(error, t('chat.createFailed', null, '创建对话失败'));
         }
-    }, [canWrite, navigate, newProjectId, reloadList, t]);
+    }, [canWrite, navigate, newProjectId, onCreated, reloadList, t]);
 
     const renameConversation = useCallback(async (id, title) => {
         try {
