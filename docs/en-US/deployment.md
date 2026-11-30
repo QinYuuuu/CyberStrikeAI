@@ -54,6 +54,37 @@ go build -o cyberstrike-ai ./cmd/server
 
 The binary still needs `web/static` (including the built app) and the runtime resource directories.
 
+## Docker Compose
+
+The repository includes a `Dockerfile` and `docker-compose.yml` for the server and its tools. Install Docker Engine and Compose v2; on Windows, use Linux containers.
+
+From the repository root, copy the template **only if `config.yaml` does not already exist**:
+
+```bash
+cp config.example.yaml config.yaml
+```
+
+In PowerShell, use `Copy-Item config.example.yaml config.yaml`. Configure your model channel, API key, and endpoint. Keep `server.host: 0.0.0.0` and `server.port: 8080`, then run:
+
+```bash
+docker compose up -d --build
+docker compose logs -f cyberstrikeai
+```
+
+Docker builds use `https://goproxy.cn,direct` for Go dependencies by default. To select another source, override it with `docker compose build --build-arg GOPROXY=<proxy-url>`.
+
+Compose forwards `HTTP_PROXY`, `HTTPS_PROXY`, and `NO_PROXY` (including their lowercase variants) from your shell environment or root `.env` file into the build. Run `docker compose up -d --build` without repeating proxy build arguments. The proxy must be reachable from the build container; with default bridge networking, `127.0.0.1` refers to the container itself. These variables configure the build, not the running service.
+
+Open `https://127.0.0.1:8080/`. Accept the local self-signed certificate and save the one-time administrator password under `ADMIN SETUP REQUIRED` in the logs. Use `docker compose ps` to inspect health. The health check supports HTTPS and HTTP; for HTTP, disable both TLS flags and clear custom certificate paths.
+
+Only host loopback is published by default. Set `CYBERSTRIKE_BIND_IP` and `CYBERSTRIKE_PORT` in a root `.env` file to change it, for example `CYBERSTRIKE_BIND_IP=0.0.0.0` and `CYBERSTRIKE_PORT=8088`. The internal port defaults to 8080. If you change `server.port` in `config.yaml`, set `CYBERSTRIKE_CONTAINER_PORT` to the same value for port publishing and health checks. For port 9090 on both sides, set both `CYBERSTRIKE_PORT=9090` and `CYBERSTRIKE_CONTAINER_PORT=9090`. MCP port 8081 and other listeners require explicit TCP/UDP mappings and a service bind address of `0.0.0.0`.
+
+Compose persists `config.yaml`, `data/`, `tmp/`, `log/`, `chat_uploads/`, `tools/`, `roles/`, `skills/`, `agents/`, and `knowledge_base/` as bind mounts from this checkout. Do not run `run.sh` and the container against the same databases concurrently. The container runs as root by default; new files on Linux may be owned by root.
+
+The image includes Go, Node.js/Pi, a Python virtual environment with `requirements.txt`, and basic utilities including nmap, curl, git, ripgrep, and DNS tools. Add other tools to the Dockerfile or a derived image. Host-installed tools are not automatically available inside the container. Privileged mode and Docker socket mounts are not enabled; tools requiring additional network capabilities need separate configuration and validation.
+
+Stop with `docker compose down`; bind-mounted data is retained. After updating the source checkout, run `docker compose up -d --build` to upgrade instead of using the web UI source updater. Stop before backing up persistent directories. `.dockerignore` excludes local configuration, keys, databases, and runtime data from the build context.
+
 ## HTTPS and Reverse Proxy
 
 For local testing, self-signed HTTPS is acceptable:

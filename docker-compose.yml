@@ -1,0 +1,36 @@
+services:
+  cyberstrikeai:
+    image: cyberstrikeai:local
+    command: ["-config", "/app/config.yaml", "--http"]
+    init: true
+    restart: unless-stopped
+    stop_grace_period: 30s
+    healthcheck:
+      test: ["CMD-SHELL", "curl --fail --silent --max-time 5 http://127.0.0.1:${CYBERSTRIKE_CONTAINER_PORT:-8080}/ >/dev/null"]
+      interval: 30s
+      timeout: 12s
+      start_period: 60s
+      retries: 3
+    ports:
+      - "${CYBERSTRIKE_BIND_IP:-127.0.0.1}:${CYBERSTRIKE_PORT:-8080}:${CYBERSTRIKE_CONTAINER_PORT:-8080}"
+    volumes:
+      # Create config.yaml from config.example.yaml before the first start.
+      - type: bind
+        source: ./config.yaml
+        target: /app/config.yaml
+        bind:
+          create_host_path: false
+      - ./data:/app/data
+      - ./tmp:/app/tmp
+      - ./log:/app/log
+      - ./chat_uploads:/app/chat_uploads
+      - ./tools:/app/tools
+      - ./roles:/app/roles
+      - ./skills:/app/skills
+      - ./agents:/app/agents
+      - ./knowledge_base:/app/knowledge_base
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"

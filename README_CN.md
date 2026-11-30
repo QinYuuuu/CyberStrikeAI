@@ -190,6 +190,8 @@ CyberStrikeAI 将规划、执行、人工监督、证据与复盘连接在同一
 
 ### 快速上手（一条命令部署）
 
+**Docker Compose 部署：** 首次使用且没有 `config.yaml` 时，将 `config.example.yaml` 复制为 `config.yaml` 并配置模型通道，然后执行 `docker compose up -d --build`。默认访问 `https://127.0.0.1:8080/`，通过 `docker compose logs -f cyberstrikeai` 查看首次管理员密码。依赖、持久化、Windows 操作与升级方式见 [Docker Compose 部署](docs/zh-CN/deployment.md#docker-compose)。
+
 **环境要求：**
 - Go 1.25+（[下载安装](https://go.dev/dl/)，以 `go.mod` 为准）
 - Python 3.10+ ([下载安装](https://www.python.org/downloads/))
