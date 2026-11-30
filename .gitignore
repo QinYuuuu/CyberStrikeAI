@@ -1,18 +1,10 @@
-# Runtime data
-data/
-chat_uploads/
-*.db
-*.db-shm
-*.db-wal
-*.db-journal
-*.sqlite
-*.sqlite3
+# Runtime data for run.sh and Docker Compose
+/app/
 
-# Local configuration and secrets
-config.yaml
-config.local.yaml
+# Local configuration backup
 config.yaml.backup
-*.backup
+
+# Environment files and standalone secrets
 .env
 .env.*
 !.env.example
@@ -20,12 +12,8 @@ config.yaml.backup
 *.key
 *.crt
 
-# Upgrade / settings backups
+# Upgrade backups created at the repository root
 .upgrade-backup/
-
-# Agent runtime task boards (including legacy data, under skills_dir)
-skills/.eino/
-skills/.pi/
 
 # Build outputs
 cyberstrike-ai
@@ -54,13 +42,8 @@ coverage.html
 .update-build-pending.tmp
 cyberstrike-ai.prev
 
-# Logs and temporary files
-/log/
-*.log
-*.bak
+# Editor backup files
 *~
-tmp/
-temp/
 
 # Python
 venv/

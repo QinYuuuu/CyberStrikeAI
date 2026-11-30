@@ -190,7 +190,7 @@ CyberStrikeAI 将规划、执行、人工监督、证据与复盘连接在同一
 
 ### 快速上手（一条命令部署）
 
-**Docker Compose 部署：** 首次使用且没有 `config.yaml` 时，将 `config.example.yaml` 复制为 `config.yaml` 并配置模型通道，然后执行 `docker compose up -d --build`。默认访问 `https://127.0.0.1:8080/`，通过 `docker compose logs -f cyberstrikeai` 查看首次管理员密码。依赖、持久化、Windows 操作与升级方式见 [Docker Compose 部署](docs/zh-CN/deployment.md#docker-compose)。
+**Docker Compose 部署：** 按部署文档准备 `app/config.yaml` 与 `app/` 下的默认资源目录，配置模型通道后执行 `docker compose up -d --build`。默认访问 `http://127.0.0.1:8080/`，通过 `docker compose logs -f cyberstrikeai` 查看首次管理员密码。依赖、持久化、Windows 操作与升级方式见 [Docker Compose 部署](docs/zh-CN/deployment.md#docker-compose)。
 
 **环境要求：**
 - Go 1.25+（[下载安装](https://go.dev/dl/)，以 `go.mod` 为准）
@@ -217,11 +217,13 @@ chmod +x run.sh && ./run.sh
 2. 打开该地址；默认 HTTPS 使用本地自签证书，首次访问需接受一次浏览器证书提示。
 3. 全新安装时，妥善保存 `ADMIN SETUP REQUIRED` 下仅展示一次的 `admin` 密码，登录后立即修改。
 
-**网络默认：** `run.sh` 会以 **`--https`** 并传入项目根 **`config.yaml`** 启动（本机自签证书，多路流式场景更稳）。只要明文 HTTP 用 **`./run.sh --http`**。生产环境在 **`config.yaml`** 的 **`server.tls_cert_path` / `server.tls_key_path`** 配正式证书（见文件内注释）。手动启动可加 **`--https`** 或环境变量 **`CYBERSTRIKE_HTTPS=1`**；`-config` 写错时程序会在终端提示正确写法。
+**网络默认：** `run.sh` 会以 **`--https`** 并传入 **`app/config.yaml`**、以 **`app/`** 为工作目录启动（本机自签证书，多路流式场景更稳）。只要明文 HTTP 用 **`./run.sh --http`**。生产环境在 **`app/config.yaml`** 的 **`server.tls_cert_path` / `server.tls_key_path`** 配正式证书（见文件内注释）。手动启动可加 **`--https`** 或环境变量 **`CYBERSTRIKE_HTTPS=1`**；`-config` 写错时程序会在终端提示正确写法。
+
+`run.sh` 与 Compose 共用 `app/` 下的配置和运行数据，请勿同时启动。默认资源仅在对应目录不存在时复制，已有内容不会被覆盖。此布局暂不支持 Web/CLI 一键更新；请在仓库根目录更新源码后重新运行脚本。
 
 **首次配置：**
 1. **配置 AI 通道**（首次使用前必填）
-   - 启动后在浏览器打开 **`https://127.0.0.1:8080/`**（或 **`https://localhost:8080/`**；端口以 `config.yaml` 中 **`server.port`** 为准，默认 8080），并按提示信任自签证书。若使用 **`./run.sh --http`**，则改用 **`http://`** 访问。
+   - 启动后在浏览器打开 **`https://127.0.0.1:8080/`**（或 **`https://localhost:8080/`**；端口以 `app/config.yaml` 中 **`server.port`** 为准，默认 8080），并按提示信任自签证书。若使用 **`./run.sh --http`**，则改用 **`http://`** 访问。
    - 进入 `系统设置` → `基本设置` → `AI 通道配置`，新增或编辑通道，填写 API 提供商、Base URL、API Key、模型和 Token 上限，点击 **保存更改**。左侧通道列表支持设为默认、复制、删除和批量探活。
      ```yaml
      ai:

@@ -191,7 +191,7 @@ See [tools/README_EN.md](tools/README_EN.md) for tool definitions, customization
 
 ### Quick Start (One-Command Deployment)
 
-For Docker Compose deployment, copy `config.example.yaml` to `config.yaml` only if it does not already exist, configure your model channel, and run `docker compose up -d --build`. Open `https://127.0.0.1:8080/`; use `docker compose logs -f cyberstrikeai` for the initial admin password. See [Docker Compose deployment](docs/en-US/deployment.md#docker-compose) for persistence, Windows instructions, and upgrades.
+For Docker Compose deployment, follow the deployment guide to prepare `app/config.yaml` and the resource directories under `app/`, configure your model channel, and run `docker compose up -d --build`. Open `http://127.0.0.1:8080/`; use `docker compose logs -f cyberstrikeai` for the initial admin password. See [Docker Compose deployment](docs/en-US/deployment.md#docker-compose) for persistence, Windows instructions, and upgrades.
 
 **Prerequisites:**
 - Go 1.25+ ([Install](https://go.dev/dl/); required by `go.mod`)
@@ -218,11 +218,13 @@ The `run.sh` script will automatically:
 2. Open that URL; the default HTTPS mode uses a local self-signed certificate, so accept the browser warning once.
 3. On a new installation, store the one-time `admin` password shown under `ADMIN SETUP REQUIRED`, sign in, and change it immediately.
 
-**Networking defaults:** `run.sh` starts the server with **`--https`** and the repo **`config.yaml`** (local self-signed TLS; better for many concurrent streams). Use **`./run.sh --http`** for plain HTTP. In production, set **`server.tls_cert_path`** / **`server.tls_key_path`** in **`config.yaml`** (see comments there). For manual runs, add **`--https`** or **`CYBERSTRIKE_HTTPS=1`**; if **`-config`** is wrong, the binary prints a short usage hint on stderr.
+**Networking defaults:** `run.sh` starts the server with **`--https`** and **`app/config.yaml`**, with **`app/`** as its working directory (local self-signed TLS; better for many concurrent streams). Use **`./run.sh --http`** for plain HTTP. In production, set **`server.tls_cert_path`** / **`server.tls_key_path`** in **`app/config.yaml`** (see comments there). For manual runs, add **`--https`** or **`CYBERSTRIKE_HTTPS=1`**; if **`-config`** is wrong, the binary prints a short usage hint on stderr.
+
+`run.sh` and Compose share the configuration and runtime data under `app/`; do not start them concurrently. Default resources are copied only when their destination directory is absent, preserving existing content. This layout does not yet support the web/CLI updater; update the source at the repository root and rerun the script.
 
 **First-Time Configuration:**
 1. **Configure AI channels** (required before first use)
-   - After launch, open **`https://127.0.0.1:8080/`** (or **`https://localhost:8080/`**; replace **8080** with `server.port` in `config.yaml`) and accept the self-signed certificate warning once. If you used `./run.sh --http`, use **`http://`** instead.
+   - After launch, open **`https://127.0.0.1:8080/`** (or **`https://localhost:8080/`**; replace **8080** with `server.port` in `app/config.yaml`) and accept the self-signed certificate warning once. If you used `./run.sh --http`, use **`http://`** instead.
    - Go to `System Settings` → `Basic Settings` → `AI Channel Configuration`, add or edit a channel, then fill in provider, Base URL, API key, model, and token limits. Click **Save changes**. The left channel list supports setting a default, copy, delete, and bulk probe.
      ```yaml
      ai:
