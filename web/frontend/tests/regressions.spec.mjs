@@ -1148,6 +1148,48 @@ test('switching conversation hides the previous approval and keeps each draft se
     }
 });
 
+test('chat restores the Agent mode of the selected conversation and keeps unsent changes separate', async ({ page, mockApi }) => {
+    const first = { ...CONVERSATION, agentMode: 'deep' };
+    const second = { ...CONVERSATION, id: 'fixture-mode-other', title: '另一条模式示例会话', agentMode: 'plan_execute' };
+    mockApi.respond('GET', '/api/conversations', (_, url) => ({ json: conversationListFixture([first, second], url) }));
+    mockApi.respond('GET', `/api/conversations/${first.id}`, { json: first });
+    mockApi.respond('GET', `/api/conversations/${second.id}`, { json: second });
+    mockApi.respond('GET', `/api/conversations/${second.id}/plan-tasks`, { json: { tasks: [], total: 0 } });
+    mockApi.respond('GET', '/api/agent-loop/tasks', { json: { tasks: [] } });
+    mockApi.respond('POST', '/api/multi-agent/stream', () => {
+        first.agentMode = 'supervisor';
+        return { contentType: 'text/event-stream; charset=utf-8', body: 'data: {"type":"done","data":{}}\n\n' };
+    });
+
+    const main = await visit(page, `chat?conversation=${first.id}`);
+    const mode = main.getByRole('combobox', { name: label('chat.agentModeSelectAria') });
+    const header = main.locator('.chat-header-tags');
+    const openConversation = title => main.getByRole('button', { name: new RegExp(`^${title}`) }).click();
+    await expect(mode).toHaveText(label('chat.agentModeDeep'));
+    await expect(mode).toBeEnabled();
+    await mode.click();
+    await page.getByRole('listbox').getByText(label('chat.agentModeSupervisorLabel'), { exact: true }).click();
+    await expect(header).toContainText(label('chat.agentModeSupervisorLabel'));
+
+    await openConversation(second.title);
+    await expect(mode).toHaveText(label('chat.agentModePlanExecuteLabel'));
+    await expect(header).toContainText(label('chat.agentModePlanExecuteLabel'));
+    await openConversation(first.title);
+    await expect(mode).toHaveText(label('chat.agentModeSupervisorLabel'));
+    await page.reload();
+    await ready(page);
+    await expect(mode).toHaveText(label('chat.agentModeSupervisorLabel'));
+    expect(mockApi.writes()).toEqual([]);
+
+    const message = '整理示例笔记。';
+    await main.getByRole('textbox', { name: label('chat.composerLabel', '对话内容') }).fill(message);
+    await main.getByRole('button', { name: label('chat.send', '发送'), exact: true }).click();
+    await expect.poll(() => mockApi.calls('POST', '/api/multi-agent/stream')[0]?.body).toEqual({
+        message, conversationId: first.id, orchestration: 'supervisor'
+    });
+    await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('csai-chat-agent-mode-drafts')))).toEqual({});
+});
+
 test.describe('resource administration', () => {
     test.use({ appPermissions: [...UI_PERMISSIONS, 'rbac:write'] });
     test('selecting a role submits the role ID', async ({ page, mockApi }) => {

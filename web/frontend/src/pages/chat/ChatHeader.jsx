@@ -15,7 +15,7 @@ export default function ChatHeader({
     conversation, mode, hitlCount, conversationId, narrow, onToggleSidebar, onRefresh
 }) {
     const t = useT();
-    const modeTag = MODE_TAG[mode] || MODE_TAG.single;
+    const modeTag = MODE_TAG[mode];
     const title = conversation?.title || t('chat.newChat', null, '新对话');
 
     return (
@@ -25,7 +25,7 @@ export default function ChatHeader({
                     <Title heading={3} className="chat-header-title" title={title}>{title}</Title>
                     <Space spacing={6} wrap className="chat-header-tags">
                         {conversation?.pinned && <Tag size="small" color="amber">{t('chat.pinned', null, '已置顶')}</Tag>}
-                        <Tag size="small" color={modeTag.color}>{t(modeTag.key, null, modeTag.label)}</Tag>
+                        {modeTag && <Tag size="small" color={modeTag.color}>{t(modeTag.key, null, modeTag.label)}</Tag>}
                         {hitlCount > 0 && (
                             <Tag size="small" color="orange">
                                 {t('chat.pendingApprovals', { count: hitlCount }, `待审批 ${hitlCount}`)}

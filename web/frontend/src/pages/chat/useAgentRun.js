@@ -110,7 +110,7 @@ export function useAgentRun({
                 if (type === 'conversation' && event?.data?.conversationId) {
                     const bound = String(event.data.conversationId);
                     run.live.conversationId = bound;
-                    if (conversationRef.current !== bound) bindConversation?.(bound);
+                    if (conversationRef.current !== bound) bindConversation?.(bound, mode);
                 }
                 if (type === 'hitl_interrupt' || type === 'hitl_resumed' || type === 'hitl_rejected') onHitlEvent?.();
                 if ((type === 'tool_call' || type === 'tool_result')
