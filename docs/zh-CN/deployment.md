@@ -12,20 +12,24 @@
 - 安全工具：`tools/` 中的 YAML 只是工具定义，实际命令如 `nmap`、`sqlmap`、`nuclei` 仍需安装到系统 PATH。
 - 模型服务：至少配置一个 `ai.channels` 通道；`provider: openai_compatible` 适用于 OpenAI 兼容 API，`provider: claude` 使用 Pi 原生 Claude 组件。
 
-建议目录：
+`run.sh` 与 Compose 的运行目录：
 
 ```text
 CyberStrikeAI-main/
-  config.yaml
-  data/
-  tools/
-  roles/
-  skills/
-  agents/
-  knowledge_base/
+  app/
+    config.yaml
+    data/
+    tmp/
+    log/
+    chat_uploads/
+    tools/
+    roles/
+    skills/
+    agents/
+    knowledge_base/
 ```
 
-`data/`、`config.yaml`、自定义 `tools/roles/skills/agents/knowledge_base` 是最重要的持久化内容，升级前应备份。
+升级前应停止服务并备份整个 `app/`。仓库根目录的默认资源仍用于构建镜像；本机 `run.sh` 通过符号链接复用前端和运行时构建资源。下文直接运行二进制或 `go run` 的示例仍使用传统根目录布局。
 
 ## 快速启动
 
@@ -34,6 +38,10 @@ CyberStrikeAI-main/
 ```bash
 chmod +x run.sh && ./run.sh
 ```
+
+`run.sh` 在仓库根目录构建，然后进入 `app/` 启动，默认使用 `app/config.yaml`。数据库、日志、上传文件和临时工作区均在 `app/` 下，与 Compose 共用，二者不可同时运行。首次启动只复制尚不存在的资源目录，保留已有配置及自定义内容；前端、Pi 运行时等构建资源通过符号链接复用。额外 `-config` 的相对路径也以 `app/` 为基准，`--http`、`--https` 和 `--reset-admin-password` 均适用。
+
+当前 Web/CLI 一键更新要求配置目录就是 Git 仓库根目录，因此此布局需在仓库根目录更新源码后重新执行 `./run.sh`。
 
 默认配置中 `server.tls_enabled: true` 且 `tls_auto_self_sign: true`，访问地址通常是：
 
@@ -58,13 +66,48 @@ https://127.0.0.1:8080/
 
 仓库提供 `Dockerfile` 和 `docker-compose.yml`，将服务与工具环境部署为 Linux 容器。需要 Docker Engine 和 Compose v2；Windows 上使用支持 Linux 容器的 Docker 环境。
 
-在仓库根目录操作。首次使用且没有 `config.yaml` 时，复制配置模板（已有配置请保留）：
+在仓库根目录准备统一的 `app/` 目录。已有 Compose 部署应先执行 `docker compose down`，再复制旧目录，避免复制正在写入的数据库或工作区。以下命令保留已有 `app/` 内容，并优先沿用根目录的 `config.yaml`：
 
 ```bash
-cp config.example.yaml config.yaml
+mkdir -p app
+if [ ! -e app/config.yaml ]; then
+  if [ -f config.yaml ]; then
+    cp config.yaml app/config.yaml
+  else
+    cp config.example.yaml app/config.yaml
+  fi
+fi
+for dir in data tools roles skills agents knowledge_base tmp log chat_uploads; do
+  if [ ! -e "app/$dir" ]; then
+    if [ -d "$dir" ]; then
+      cp -a "$dir" "app/$dir"
+    else
+      mkdir -p "app/$dir"
+    fi
+  fi
+done
 ```
 
-Windows PowerShell 对应命令为 `Copy-Item config.example.yaml config.yaml`。配置模型通道的 API 地址、密钥和模型，保留 `server.host: 0.0.0.0`、`server.port: 8080`，然后启动：
+Windows PowerShell 对应命令：
+
+```powershell
+New-Item -ItemType Directory -Force app | Out-Null
+if (-not (Test-Path app/config.yaml)) {
+    $configSource = if (Test-Path config.yaml) { 'config.yaml' } else { 'config.example.yaml' }
+    Copy-Item $configSource app/config.yaml
+}
+foreach ($dir in @('data', 'tools', 'roles', 'skills', 'agents', 'knowledge_base', 'tmp', 'log', 'chat_uploads')) {
+    if (-not (Test-Path "app/$dir")) {
+        if (Test-Path $dir -PathType Container) {
+            Copy-Item $dir "app/$dir" -Recurse
+        } else {
+            New-Item -ItemType Directory "app/$dir" | Out-Null
+        }
+    }
+}
+```
+
+不要省略默认资源的复制：空的宿主目录会遮住镜像中的工具、角色、技能等文件。若目标子目录已经存在但不完整，请手动补齐所需文件。编辑 `app/config.yaml` 配置模型通道的 API 地址、密钥和模型，保留 `server.host: 0.0.0.0`、`server.port: 8080`，然后启动：
 
 ```bash
 docker compose up -d --build
@@ -75,7 +118,7 @@ Docker 构建默认使用国内 Go 依赖源 `https://goproxy.cn,direct`，直�
 
 Compose 会自动将终端环境或根目录 `.env` 中的 `HTTP_PROXY`、`HTTPS_PROXY`、`NO_PROXY`（也支持小写名称）传给构建步骤，无需重复填写 `--build-arg`。设置后直接执行 `docker compose up -d --build` 即可。代理地址必须能从构建容器访问；默认桥接网络下，`127.0.0.1` 指向容器自身。这些变量用于镜像构建，不会配置运行中服务的代理。
 
-默认访问 `https://127.0.0.1:8080/`。首次使用会生成自签证书，并在日志的 `ADMIN SETUP REQUIRED` 下展示一次管理员密码。`docker compose ps` 可查看健康检查状态。健康检查同时支持 HTTPS 和 HTTP；若改为 HTTP，需关闭 `tls_enabled` 和 `tls_auto_self_sign`，并清空自定义证书路径。
+当前 Compose 使用 `--http`，默认访问 `http://127.0.0.1:8080/`。首次使用在日志的 `ADMIN SETUP REQUIRED` 下展示一次管理员密码。`docker compose ps` 可查看 HTTP 健康检查状态。
 
 端口默认只绑定宿主机 `127.0.0.1`。如需修改宿主端口或允许局域网访问，在仓库根目录 `.env` 中设置：
 
@@ -84,9 +127,9 @@ CYBERSTRIKE_BIND_IP=0.0.0.0
 CYBERSTRIKE_PORT=8088
 ```
 
-容器内端口默认仍为 `8080`。若修改了 `config.yaml` 中的 `server.port`，还需在 `.env` 中将 `CYBERSTRIKE_CONTAINER_PORT` 设置为相同值；端口映射和健康检查会同步使用该值。例如服务端口和访问端口都用 `9090` 时，设置 `CYBERSTRIKE_PORT=9090` 和 `CYBERSTRIKE_CONTAINER_PORT=9090`。MCP 的 `8081` 和其他监听端口没有默认发布；需要时在 Compose 的 `ports` 中增加对应 TCP/UDP 映射，并将相应服务监听地址设为 `0.0.0.0`。
+容器内端口默认仍为 `8080`。若修改了 `app/config.yaml` 中的 `server.port`，还需在 `.env` 中将 `CYBERSTRIKE_CONTAINER_PORT` 设置为相同值；端口映射和健康检查会同步使用该值。例如服务端口和访问端口都用 `9090` 时，设置 `CYBERSTRIKE_PORT=9090` 和 `CYBERSTRIKE_CONTAINER_PORT=9090`。MCP 的 `8081` 和其他监听端口没有默认发布；需要时在 Compose 的 `ports` 中增加对应 TCP/UDP 映射，并将相应服务监听地址设为 `0.0.0.0`。
 
-**持久化：** Compose 挂载当前仓库的 `config.yaml`、`data/`、`tmp/`、`log/`、`chat_uploads/`、`tools/`、`roles/`、`skills/`、`agents/` 和 `knowledge_base/`。Web 界面保存的配置、数据库、证书、自定义内容与工作区会保留。不要同时使用本机 `run.sh` 和容器读写同一套数据库。Linux 下容器默认以 root 运行，新文件可能归 root 所有。
+**持久化：** 所有绑定挂载的宿主机路径均位于仓库的 `app/` 下：配置为 `app/config.yaml`，数据库为 `app/data/`，日志、临时文件、上传文件与资源分别为 `app/log/`、`app/tmp/`、`app/chat_uploads/`、`app/tools/`、`app/roles/`、`app/skills/`、`app/agents/` 和 `app/knowledge_base/`。各路径分别挂载到容器内 `/app/` 下的对应位置，不挂载整个宿主机 `app/`，因此没有父子目录重叠。上述初始化命令会将旧 `data/` 复制到 `app/data/`，原目录保留。Web 界面保存的配置、自定义内容与工作区会保留。不要同时使用本机 `run.sh` 和容器读写同一套数据库。Linux 下容器默认以 root 运行，新文件可能归 root 所有。
 
 镜像包含 Go、Node.js/Pi、Python 虚拟环境、`requirements.txt` 依赖，以及 nmap、curl、git、ripgrep、DNS 查询等基础命令。`tools/` 的外部工具并未全部安装；额外工具应添加到 Dockerfile 或派生镜像中。工具执行发生在容器内，宿主机安装的工具不会自动可用。默认不挂载 Docker socket，不开启 privileged；需要特殊网络能力的工具应单独验证和配置。
 
@@ -98,7 +141,7 @@ docker compose down
 docker compose up -d --build
 ```
 
-`down` 保留上述宿主目录。容器部署通过重建镜像升级，不使用 Web 界面的源码一键更新。备份时先停止服务，再备份配置和持久化目录。`.dockerignore` 排除本地配置、密钥、数据库和运行数据。
+`down` 保留上述宿主目录。容器部署通过重建镜像升级，不使用 Web 界面的源码一键更新。备份时先停止服务，再备份整个 `app/` 目录。升级后若需同步仓库中的工具、角色等默认资源，请选择性合并到 `app/` 对应子目录，保留自定义内容。`.dockerignore` 排除本地配置、密钥、数据库和运行数据。
 
 ## 源码运行
 
@@ -213,6 +256,8 @@ sudo journalctl -u cyberstrikeai -f
 
 ## 数据与备份
 
+`run.sh` 与 Compose 应备份整个 `app/`；以下路径相对于实际运行目录。根目录另行保留的 `config.yaml.backup` 也应备份。
+
 重点备份：
 
 - `config.yaml`
@@ -225,6 +270,8 @@ sudo journalctl -u cyberstrikeai -f
 SQLite 热备份时最好先停止服务，或至少复制 `*.db`、`*.db-wal`、`*.db-shm` 三类文件。
 
 ## 升级
+
+`app/` 布局请先停止服务并备份 `app/`，然后在仓库根目录更新源码，重新运行 `./run.sh` 或 `docker compose up -d --build`。以下一键更新说明适用于配置与二进制均位于仓库根目录的传统布局。
 
 **优先用平台自带的「一键更新」**（控制台「系统设置 → 一键更新」、`POST /api/system/update/apply`、
 或键盘上的 `./cyberstrike-ai -update`）。它从**更新源仓库**（默认官方仓库

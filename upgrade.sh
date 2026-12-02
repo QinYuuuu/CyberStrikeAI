@@ -595,6 +595,8 @@ sync_code() {
   fi
 
   local -a rsync_excludes
+  # Runtime data now lives here; anchor the rule so web/static/app still updates.
+  rsync_excludes+=( "--exclude=/app/" )
   rsync_excludes+=( "--exclude=.upgrade-backup/" )
   rsync_excludes+=( "--exclude=config.yaml" "--exclude=config.yml" "--exclude=config.local.yaml" "--exclude=.env" )
   rsync_excludes+=( "--exclude=data/" )

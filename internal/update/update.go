@@ -89,6 +89,7 @@ func ValidRemoteURL(s string) bool {
 // protectedDirs are install-tree directories whose contents the operator may have
 // changed through the console or by hand. An update never overwrites them.
 var protectedDirs = []string{
+	"app/",
 	"roles/", "skills/", "tools/", "agents/", "bundles/", "knowledge_base/",
 	"data/", "log/", "logs/", "tmp/", "venv/", ".venv/", "chat_uploads/", ".upgrade-backup/",
 }

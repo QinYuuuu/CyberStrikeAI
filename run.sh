@@ -86,15 +86,49 @@ print_banner() {
     fi
 }
 
-CONFIG_FILE="$ROOT_DIR/config.yaml"
+APP_DIR="$ROOT_DIR/app"
+CONFIG_FILE="$APP_DIR/config.yaml"
 EXAMPLE_CONFIG_FILE="$ROOT_DIR/config.example.yaml"
 VENV_DIR="$ROOT_DIR/venv"
 REQUIREMENTS_FILE="$ROOT_DIR/requirements.txt"
 BINARY_NAME="cyberstrike-ai"
 
+# Keep mutable runtime files together; build inputs remain in the repository.
+prepare_app_dir() {
+    local dir
+    mkdir -p "$APP_DIR"
+    if [ ! -e "$CONFIG_FILE" ] && [ -f "$ROOT_DIR/config.yaml" ]; then
+        cp -p "$ROOT_DIR/config.yaml" "$CONFIG_FILE"
+    fi
+    for dir in data tmp log chat_uploads tools roles skills agents knowledge_base; do
+        if [ ! -e "$APP_DIR/$dir" ] && [ ! -L "$APP_DIR/$dir" ]; then
+            if [ -d "$ROOT_DIR/$dir" ]; then
+                cp -a "$ROOT_DIR/$dir" "$APP_DIR/$dir"
+            else
+                mkdir -p "$APP_DIR/$dir"
+            fi
+        fi
+    done
+    # These are shared build resources, not copies of runtime data.
+    for dir in web runtime mcp-servers internal venv config.example.yaml; do
+        if [ ! -e "$APP_DIR/$dir" ] && [ ! -L "$APP_DIR/$dir" ]; then
+            ln -s "../$dir" "$APP_DIR/$dir"
+        fi
+    done
+}
+
+start_server() {
+    cd "$APP_DIR"
+    exec "$ROOT_DIR/$BINARY_NAME" -config "$CONFIG_FILE" "$@"
+}
+
 # Check Python environment
 check_python() {
-    if ! command -v python3 >/dev/null 2>&1; then
+    local python_command="python3"
+    if [ -x "$VENV_DIR/bin/python3" ]; then
+        python_command="$VENV_DIR/bin/python3"
+    fi
+    if ! command -v "$python_command" >/dev/null 2>&1; then
         error "python3 not found"
         echo ""
         info "Install Python 3.10 or later first:"
@@ -104,7 +138,7 @@ check_python() {
         exit 1
     fi
     
-    PYTHON_VERSION=$(python3 --version 2>&1 | awk '{print $2}')
+    PYTHON_VERSION=$("$python_command" --version 2>&1 | awk '{print $2}')
     PYTHON_MAJOR=$(echo "$PYTHON_VERSION" | cut -d. -f1)
     PYTHON_MINOR=$(echo "$PYTHON_VERSION" | cut -d. -f2)
     
@@ -437,9 +471,11 @@ main() {
         FORWARD_ARGS+=("$arg")
     done
 
+    prepare_app_dir
+
     if [ "$RESET_ADMIN_PASSWORD" -eq 1 ]; then
         if [ ! -f "$CONFIG_FILE" ] && [ ! -f "$EXAMPLE_CONFIG_FILE" ]; then
-            error "config.yaml not found, and config.example.yaml is missing"
+            error "app/config.yaml not found, and config.example.yaml is missing"
             info "The server binary creates config.yaml from config.example.yaml on first start"
             exit 1
         fi
@@ -449,9 +485,9 @@ main() {
             echo ""
         fi
         if [ "${#FORWARD_ARGS[@]}" -gt 0 ]; then
-            exec "./$BINARY_NAME" -config "$CONFIG_FILE" --reset-admin-password "${FORWARD_ARGS[@]}"
+            start_server --reset-admin-password "${FORWARD_ARGS[@]}"
         else
-            exec "./$BINARY_NAME" -config "$CONFIG_FILE" --reset-admin-password
+            start_server --reset-admin-password
         fi
     fi
 
@@ -461,7 +497,7 @@ main() {
     info "Checking runtime environment..."
     check_python
     if [ ! -f "$CONFIG_FILE" ] && [ ! -f "$EXAMPLE_CONFIG_FILE" ]; then
-        error "config.yaml not found, and config.example.yaml is missing"
+        error "app/config.yaml not found, and config.example.yaml is missing"
         info "The server binary creates config.yaml from config.example.yaml on first start"
         exit 1
     fi
@@ -497,18 +533,18 @@ main() {
     echo "=========================================="
     echo ""
 
-    # Always pass config.yaml from project root so cwd does not matter; extra args still apply (e.g. -config override; last Go flag wins).
+    # Relative runtime paths (including explicit -config overrides) resolve under app/.
     if [ "$USE_HTTPS" -eq 1 ]; then
         if [ "${#FORWARD_ARGS[@]}" -gt 0 ]; then
-            exec "./$BINARY_NAME" -config "$CONFIG_FILE" --https "${FORWARD_ARGS[@]}"
+            start_server --https "${FORWARD_ARGS[@]}"
         else
-            exec "./$BINARY_NAME" -config "$CONFIG_FILE" --https
+            start_server --https
         fi
     else
         if [ "${#FORWARD_ARGS[@]}" -gt 0 ]; then
-            exec "./$BINARY_NAME" -config "$CONFIG_FILE" --http "${FORWARD_ARGS[@]}"
+            start_server --http "${FORWARD_ARGS[@]}"
         else
-            exec "./$BINARY_NAME" -config "$CONFIG_FILE" --http
+            start_server --http
         fi
     fi
 }

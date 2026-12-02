@@ -8,24 +8,27 @@ CyberStrikeAI can run as a local testing tool, an internal team service, or a pr
 
 - Go for source runs and binary builds.
 - Python for some MCP servers and tool scripts.
-- SQLite files under `data/`; no external DB is required by default.
+- SQLite files under the runtime directory (`app/data/` for `run.sh` and Compose); no external DB is required by default.
 - Actual security tools installed in PATH. YAML files under `tools/` only describe commands.
 - At least one `ai.channels` entry. Use `provider: openai_compatible` for OpenAI-compatible endpoints, or `provider: claude` for Pi's native Claude component.
 
-Important persistent paths:
+Runtime layout for `run.sh` and Compose:
 
 ```text
-config.yaml
-data/
-tools/
-roles/
-skills/
-agents/
-knowledge_base/
-chat_uploads/
+app/
+  config.yaml
+  data/
+  tmp/
+  log/
+  tools/
+  roles/
+  skills/
+  agents/
+  knowledge_base/
+  chat_uploads/
 ```
 
-Back these up before upgrades.
+Stop the service and back up all of `app/` before upgrades, plus any root `config.yaml.backup` retained separately. Default resources at the repository root remain build inputs; `run.sh` reuses frontend and runtime builds through symlinks. The direct binary and `go run` examples below use the traditional root layout.
 
 ## Startup Modes
 
@@ -36,6 +39,10 @@ chmod +x run.sh && ./run.sh
 ```
 
 `run.sh` builds the frontend from source with Node.js 22 and npm when the generated files are missing or out of date. It is the most common startup path for local use, development, small temporary internal deployments, and quick post-upgrade verification.
+
+The script builds at the repository root, then starts the server from `app/` using `app/config.yaml`. Databases, logs, uploads, and temporary workspaces share the same `app/` layout as Compose; do not run both concurrently. Missing resource directories are initialized without overwriting existing configuration or custom content. Frontend and Pi build resources are reused through symlinks. Relative `-config` overrides also resolve under `app/`; `--http`, `--https`, and `--reset-admin-password` remain supported.
+
+The web/CLI updater currently requires the configuration directory to be the Git repository root. With this layout, update the source at the repository root and rerun `./run.sh` instead.
 
 For long-running service, boot-time startup, managed logs, and crash recovery, prefer a binary managed by systemd.
 
@@ -58,13 +65,48 @@ The binary still needs `web/static` (including the built app) and the runtime re
 
 The repository includes a `Dockerfile` and `docker-compose.yml` for the server and its tools. Install Docker Engine and Compose v2; on Windows, use Linux containers.
 
-From the repository root, copy the template **only if `config.yaml` does not already exist**:
+Prepare the shared `app/` directory from the repository root. For an existing Compose deployment, run `docker compose down` first so databases and workspaces are not being written during the copy. These commands preserve existing destinations and reuse the root `config.yaml` when available:
 
 ```bash
-cp config.example.yaml config.yaml
+mkdir -p app
+if [ ! -e app/config.yaml ]; then
+  if [ -f config.yaml ]; then
+    cp config.yaml app/config.yaml
+  else
+    cp config.example.yaml app/config.yaml
+  fi
+fi
+for dir in data tools roles skills agents knowledge_base tmp log chat_uploads; do
+  if [ ! -e "app/$dir" ]; then
+    if [ -d "$dir" ]; then
+      cp -a "$dir" "app/$dir"
+    else
+      mkdir -p "app/$dir"
+    fi
+  fi
+done
 ```
 
-In PowerShell, use `Copy-Item config.example.yaml config.yaml`. Configure your model channel, API key, and endpoint. Keep `server.host: 0.0.0.0` and `server.port: 8080`, then run:
+Windows PowerShell:
+
+```powershell
+New-Item -ItemType Directory -Force app | Out-Null
+if (-not (Test-Path app/config.yaml)) {
+    $configSource = if (Test-Path config.yaml) { 'config.yaml' } else { 'config.example.yaml' }
+    Copy-Item $configSource app/config.yaml
+}
+foreach ($dir in @('data', 'tools', 'roles', 'skills', 'agents', 'knowledge_base', 'tmp', 'log', 'chat_uploads')) {
+    if (-not (Test-Path "app/$dir")) {
+        if (Test-Path $dir -PathType Container) {
+            Copy-Item $dir "app/$dir" -Recurse
+        } else {
+            New-Item -ItemType Directory "app/$dir" | Out-Null
+        }
+    }
+}
+```
+
+Copy the default resource directories before starting: empty host directories hide the tools, roles, and skills bundled in the image. If a destination already exists but is incomplete, copy the missing files manually. Edit `app/config.yaml` to configure the model channel, API key, and endpoint. Keep `server.host: 0.0.0.0` and `server.port: 8080`, then run:
 
 ```bash
 docker compose up -d --build
@@ -75,15 +117,15 @@ Docker builds use `https://goproxy.cn,direct` for Go dependencies by default. To
 
 Compose forwards `HTTP_PROXY`, `HTTPS_PROXY`, and `NO_PROXY` (including their lowercase variants) from your shell environment or root `.env` file into the build. Run `docker compose up -d --build` without repeating proxy build arguments. The proxy must be reachable from the build container; with default bridge networking, `127.0.0.1` refers to the container itself. These variables configure the build, not the running service.
 
-Open `https://127.0.0.1:8080/`. Accept the local self-signed certificate and save the one-time administrator password under `ADMIN SETUP REQUIRED` in the logs. Use `docker compose ps` to inspect health. The health check supports HTTPS and HTTP; for HTTP, disable both TLS flags and clear custom certificate paths.
+The current Compose command uses `--http`. Open `http://127.0.0.1:8080/` and save the one-time administrator password under `ADMIN SETUP REQUIRED` in the logs. Use `docker compose ps` to inspect the HTTP health check.
 
-Only host loopback is published by default. Set `CYBERSTRIKE_BIND_IP` and `CYBERSTRIKE_PORT` in a root `.env` file to change it, for example `CYBERSTRIKE_BIND_IP=0.0.0.0` and `CYBERSTRIKE_PORT=8088`. The internal port defaults to 8080. If you change `server.port` in `config.yaml`, set `CYBERSTRIKE_CONTAINER_PORT` to the same value for port publishing and health checks. For port 9090 on both sides, set both `CYBERSTRIKE_PORT=9090` and `CYBERSTRIKE_CONTAINER_PORT=9090`. MCP port 8081 and other listeners require explicit TCP/UDP mappings and a service bind address of `0.0.0.0`.
+Only host loopback is published by default. Set `CYBERSTRIKE_BIND_IP` and `CYBERSTRIKE_PORT` in a root `.env` file to change it, for example `CYBERSTRIKE_BIND_IP=0.0.0.0` and `CYBERSTRIKE_PORT=8088`. The internal port defaults to 8080. If you change `server.port` in `app/config.yaml`, set `CYBERSTRIKE_CONTAINER_PORT` to the same value for port publishing and health checks. For port 9090 on both sides, set both `CYBERSTRIKE_PORT=9090` and `CYBERSTRIKE_CONTAINER_PORT=9090`. MCP port 8081 and other listeners require explicit TCP/UDP mappings and a service bind address of `0.0.0.0`.
 
-Compose persists `config.yaml`, `data/`, `tmp/`, `log/`, `chat_uploads/`, `tools/`, `roles/`, `skills/`, `agents/`, and `knowledge_base/` as bind mounts from this checkout. Do not run `run.sh` and the container against the same databases concurrently. The container runs as root by default; new files on Linux may be owned by root.
+All host bind mounts are under `app/`: `app/config.yaml`, `app/data/`, `app/tmp/`, `app/log/`, `app/chat_uploads/`, `app/tools/`, `app/roles/`, `app/skills/`, `app/agents/`, and `app/knowledge_base/`. Each path is mounted separately at the corresponding location under `/app` in the container. The host `app/` directory itself is not mounted, so no parent and child mounts overlap. The initialization commands copy the old `data/` into `app/data/` and retain the original directory. Do not run `run.sh` and the container against the same databases concurrently. The container runs as root by default; new files on Linux may be owned by root.
 
 The image includes Go, Node.js/Pi, a Python virtual environment with `requirements.txt`, and basic utilities including nmap, curl, git, ripgrep, and DNS tools. Add other tools to the Dockerfile or a derived image. Host-installed tools are not automatically available inside the container. Privileged mode and Docker socket mounts are not enabled; tools requiring additional network capabilities need separate configuration and validation.
 
-Stop with `docker compose down`; bind-mounted data is retained. After updating the source checkout, run `docker compose up -d --build` to upgrade instead of using the web UI source updater. Stop before backing up persistent directories. `.dockerignore` excludes local configuration, keys, databases, and runtime data from the build context.
+Stop with `docker compose down`; bind-mounted data is retained. After updating the source checkout, run `docker compose up -d --build` to upgrade instead of using the web UI source updater. Stop before backing up the entire `app/` directory. After source updates, selectively merge default resource changes into its subdirectories while preserving custom files. `.dockerignore` excludes local configuration, keys, databases, and runtime data from the build context.
 
 ## HTTPS and Reverse Proxy
 
@@ -109,6 +151,8 @@ proxy_set_header Connection "upgrade";
 ```
 
 ## Upgrading
+
+For the `app/` layout, stop the service and back up `app/`, update the source at the repository root, then rerun `./run.sh` or `docker compose up -d --build`. The one-click update instructions below apply to the traditional layout with both configuration and binary at the repository root.
 
 **Prefer the platform's own one-click update** (console System settings -> One-click update,
 `POST /api/system/update/apply`, or `./cyberstrike-ai -update` at a keyboard). It pulls the newest

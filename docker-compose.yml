@@ -15,21 +15,22 @@ services:
     ports:
       - "${CYBERSTRIKE_BIND_IP:-127.0.0.1}:${CYBERSTRIKE_PORT:-8080}:${CYBERSTRIKE_CONTAINER_PORT:-8080}"
     volumes:
-      # Create config.yaml from config.example.yaml before the first start.
+      # Prepare app/config.yaml and resource directories before the first start.
+      # See docs/zh-CN/deployment.md#docker-compose.
       - type: bind
-        source: ./config.yaml
+        source: ./app/config.yaml
         target: /app/config.yaml
         bind:
           create_host_path: false
-      - ./data:/app/data
-      - ./tmp:/app/tmp
-      - ./log:/app/log
-      - ./chat_uploads:/app/chat_uploads
-      - ./tools:/app/tools
-      - ./roles:/app/roles
-      - ./skills:/app/skills
-      - ./agents:/app/agents
-      - ./knowledge_base:/app/knowledge_base
+      - ./app/data:/app/data
+      - ./app/tmp:/app/tmp
+      - ./app/log:/app/log
+      - ./app/chat_uploads:/app/chat_uploads
+      - ./app/tools:/app/tools
+      - ./app/roles:/app/roles
+      - ./app/skills:/app/skills
+      - ./app/agents:/app/agents
+      - ./app/knowledge_base:/app/knowledge_base
     logging:
       driver: json-file
       options:
