@@ -52,5 +52,10 @@ COPY mcp-servers ./mcp-servers
 COPY internal/c2/payload_templates ./internal/c2/payload_templates
 RUN mkdir -p data tmp log chat_uploads
 EXPOSE 8080
+
+HEALTHCHECK --interval=5s --timeout=3s --start-period=10s --retries=3 \
+    CMD curl --noproxy '*' --fail --silent --max-time 2 \
+        http://127.0.0.1:8080/ >/dev/null || exit 1
+
 ENTRYPOINT ["/app/cyberstrike-ai"]
 CMD ["-config", "/app/config.yaml"]
