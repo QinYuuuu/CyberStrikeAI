@@ -58,4 +58,4 @@ HEALTHCHECK --interval=5s --timeout=3s --start-period=10s --retries=3 \
         http://127.0.0.1:8080/ >/dev/null || exit 1
 
 ENTRYPOINT ["/app/cyberstrike-ai"]
-CMD ["-config", "/app/config.yaml"]
+CMD ["-config", "/app/config.yaml", "--http"]
